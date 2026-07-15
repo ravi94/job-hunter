@@ -4,3 +4,28 @@
 
 # Local credentials (JSEARCH_API_KEY, ADZUNA_APP_ID/KEY, ...) — never commit
 .env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Build artifacts
+*.egg-info/
+
+# Virtualenvs
+.venv/
+venv/
+
+# Logs
+*.log
+
+# Runtime / verify scratch
+.tmp-jobhunter-verify/
+.tmp-*/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
