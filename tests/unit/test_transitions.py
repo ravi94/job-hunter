@@ -23,6 +23,10 @@ LEGAL_EDGES = [
     ("skipped", "interested"),
     ("applied", "interested"),
     ("interviewing", "applied"),
+    # Skip is reachable from every tracker stage, not just triage.
+    ("interested", "skipped"),
+    ("applied", "skipped"),
+    ("interviewing", "skipped"),
 ]
 
 # C-SM2 — representative illegal edges. Each MUST be rejected, state unchanged.

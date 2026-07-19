@@ -18,12 +18,14 @@
   {% else %}
     {% for card in cards %}
       {% set actions %}
-        <form class="inline" method="post" action="/jobs/{{ card.id }}/transition">
+        <form class="inline" method="post" action="/jobs/transition">
+          <input type="hidden" name="job_id" value="{{ card.id }}">
           <input type="hidden" name="to_state" value="interested">
           <input type="hidden" name="origin" value="triage">
           <button class="primary" type="submit">Interested</button>
         </form>
-        <form class="inline" method="post" action="/jobs/{{ card.id }}/transition">
+        <form class="inline" method="post" action="/jobs/transition">
+          <input type="hidden" name="job_id" value="{{ card.id }}">
           <input type="hidden" name="to_state" value="skipped">
           <input type="hidden" name="origin" value="triage">
           <button type="submit">Skip</button>

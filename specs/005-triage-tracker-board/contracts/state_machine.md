@@ -12,11 +12,15 @@ it (no duplicated rules).
 
 ```text
 scored        -> { interested, skipped }
-interested    -> { applied }
-applied       -> { interviewing, interested }        # forward + step-back
-interviewing  -> { applied }                         # step-back
+interested    -> { applied, skipped }                # forward + skip
+applied       -> { interviewing, interested, skipped }   # forward + step-back + skip
+interviewing  -> { applied, skipped }                # step-back + skip
 skipped       -> { interested }                      # un-skip
 ```
+
+Skip (`-> skipped`) is reachable from every tracker stage as well as triage, so a
+job can be abandoned after being marked interested or once it is already in
+process. `skipped -> interested` (un-skip) remains the only way back in.
 
 Any `from_state` not listed (`new`, `filtered_out`) has **no** outgoing board edges.
 Any `(from, to)` pair not present above is **illegal**, including every self-edge
@@ -33,6 +37,9 @@ Any `(from, to)` pair not present above is **illegal**, including every self-edg
 | `skipped` | `interested` | Correction: Un-skip |
 | `applied` | `interested` | Correction: step back |
 | `interviewing` | `applied` | Correction: step back |
+| `interested` | `skipped` | Tracker: Skip |
+| `applied` | `skipped` | Tracker: Skip |
+| `interviewing` | `skipped` | Tracker: Skip |
 
 ### C-SM2 — Illegal edges (each MUST be rejected, state unchanged)
 

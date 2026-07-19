@@ -12,7 +12,7 @@ API in v1. All routes are served locally (bind default `127.0.0.1`, see
 | GET | `/` | Redirect to `/triage` (default landing) |
 | GET | `/triage` | Render the scored inbox (US1) |
 | GET | `/tracker` | Render the tracker, grouped by stage + work mode/location (US3) |
-| POST | `/jobs/{job_id}/transition` | Apply a triage/tracker transition, then redirect |
+| POST | `/jobs/transition` | Apply a triage/tracker transition, then redirect |
 
 ### C-H1 — `GET /triage`
 Renders one card per job in `state='scored'`, **descending score** (ties by id).
@@ -29,10 +29,14 @@ explanation fields and the next-stage action(s) plus any allowed correction acti
 `skipped` jobs never appear. Empty stages/tracker render an explicit empty state
 (FR-012), HTTP 200.
 
-### C-H3 — `POST /jobs/{job_id}/transition`
-- **Body**: form-encoded `to_state` (one of `interested`, `skipped`, `applied`,
-  `interviewing`). The target is taken from the form field, not inferred, so one
-  route serves every button.
+### C-H3 — `POST /jobs/transition`
+- **Body**: form-encoded `job_id` and `to_state` (the latter one of `interested`,
+  `skipped`, `applied`, `interviewing`), plus an `origin` hint for the redirect
+  target. Both the job id and the target travel in the body, not the URL path,
+  because ids are free-form `title|company|city` text that may contain any
+  character (including `/`, which a path parameter cannot carry). One route serves
+  every button.
+- **On a missing `job_id`**: responds **400**, no read/write.
 - **On a legal transition** (per state_machine.md): calls `set_state`, then responds
   **303 See Other** redirecting back to the originating view (`/triage` for triage
   actions, `/tracker` for tracker actions) so a reload re-GETs current truth (PRG,
@@ -71,7 +75,7 @@ to localhost by default; LAN exposure is an explicit user opt-in via the CLI
   order; a triaged job does not appear.
 - `GET /tracker` returns 200 and groups the three tracker stages correctly; `skipped`
   and `scored` jobs do not appear.
-- `POST /jobs/{id}/transition` with a legal `to_state` → 303 redirect, and a
+- `POST /jobs/transition` with a legal `to_state` → 303 redirect, and a
   subsequent GET reflects the new state (PRG round-trip).
 - `POST` with an illegal `to_state` → 400/409, state unchanged in the store.
 - `POST` to an unknown job id → 404, nothing written.

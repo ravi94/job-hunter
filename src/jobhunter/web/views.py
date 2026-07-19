@@ -209,11 +209,12 @@ def tracker_board(path: Path | None = None) -> list[TrackerStage]:
 
 
 def tracker_actions(state: str) -> tuple[TrackerAction, ...]:
-    """The buttons a tracker card offers: the forward move (primary) + corrections.
+    """The buttons a tracker card offers: forward move (primary) + skip + corrections.
 
     The set of moves is taken straight from the transition graph (the single
-    source of legality) — this only decides which is the forward advancement and
-    labels the rest as step-back corrections.
+    source of legality) — this only decides which is the forward advancement,
+    which is the Skip decision, and labels the rest as step-back corrections.
+    `skipped` is reachable from every stage, so Skip appears on every card.
     """
     targets = transitions.allowed_targets(state)
     forward = _FORWARD_EDGE.get(state)
@@ -223,7 +224,8 @@ def tracker_actions(state: str) -> tuple[TrackerAction, ...]:
             TrackerAction(to_state=forward, label=f"Mark {forward.capitalize()}", primary=True)
         )
     for target in sorted(t for t in targets if t != forward):
-        actions.append(
-            TrackerAction(to_state=target, label=f"← Back to {target.capitalize()}", primary=False)
-        )
+        # Skip is a decision (leave the tracker), not a step-back correction, so
+        # it gets its own plain label instead of the "← Back to …" phrasing.
+        label = "Skip" if target == "skipped" else f"← Back to {target.capitalize()}"
+        actions.append(TrackerAction(to_state=target, label=label, primary=False))
     return tuple(actions)

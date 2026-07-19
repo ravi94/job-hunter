@@ -5,10 +5,14 @@ The single source of truth for lifecycle legality, shared by the store write
 consult :func:`is_legal`. Encodes contracts/state_machine.md exactly:
 
 * ``scored``       -> ``interested`` / ``skipped``          (triage)
-* ``interested``   -> ``applied``                           (advance)
-* ``applied``      -> ``interviewing`` / ``interested``     (advance + step-back)
-* ``interviewing`` -> ``applied``                           (step-back)
+* ``interested``   -> ``applied`` / ``skipped``             (advance + skip)
+* ``applied``      -> ``interviewing`` / ``interested`` / ``skipped``  (advance + step-back + skip)
+* ``interviewing`` -> ``applied`` / ``skipped``             (step-back + skip)
 * ``skipped``      -> ``interested``                        (un-skip)
+
+Skip is reachable from every tracker stage, not just triage, so a job can be
+abandoned after being marked interested or once it is already in process; the
+un-skip edge (``skipped -> interested``) is the way back in.
 
 ``new`` and ``filtered_out`` are pipeline-owned and have no outgoing board
 edges. Any pair absent from the map is illegal, including every self-edge and
@@ -22,9 +26,9 @@ from __future__ import annotations
 # rule set; extend here and both consumers follow.
 ADJACENCY: dict[str, frozenset[str]] = {
     "scored": frozenset({"interested", "skipped"}),
-    "interested": frozenset({"applied"}),
-    "applied": frozenset({"interviewing", "interested"}),
-    "interviewing": frozenset({"applied"}),
+    "interested": frozenset({"applied", "skipped"}),
+    "applied": frozenset({"interviewing", "interested", "skipped"}),
+    "interviewing": frozenset({"applied", "skipped"}),
     "skipped": frozenset({"interested"}),
 }
 

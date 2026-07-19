@@ -32,10 +32,11 @@
           {% for card in group.cards %}
             {% set actions %}
               {% for action in tracker_actions(card.state) %}
-                <form class="inline" method="post" action="/jobs/{{ card.id }}/transition">
+                <form class="inline" method="post" action="/jobs/transition">
+                  <input type="hidden" name="job_id" value="{{ card.id }}">
                   <input type="hidden" name="to_state" value="{{ action.to_state }}">
                   <input type="hidden" name="origin" value="tracker">
-                  <button {% if action.primary %}class="primary"{% endif %} type="submit">{{ action.label }}</button>
+                  <button {% if action.primary %}class="primary"{% elif action.to_state == "skipped" %}class="skip"{% endif %} type="submit">{{ action.label }}</button>
                 </form>
               {% endfor %}
             {% endset %}

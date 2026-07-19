@@ -51,8 +51,8 @@ def test_get_triage_lists_scored_in_descending_score_order(client):
 
 def test_interested_transition_is_prg_and_leaves_inbox(client):
     resp = client.post(
-        "/jobs/scoring:job-a/transition",
-        data={"to_state": "interested"},
+        "/jobs/transition",
+        data={"job_id": "scoring:job-a", "to_state": "interested"},
         follow_redirects=False,
     )
 
@@ -65,8 +65,8 @@ def test_interested_transition_is_prg_and_leaves_inbox(client):
 
 def test_skipped_transition_excludes_thereafter(client):
     resp = client.post(
-        "/jobs/scoring:job-b/transition",
-        data={"to_state": "skipped"},
+        "/jobs/transition",
+        data={"job_id": "scoring:job-b", "to_state": "skipped"},
         follow_redirects=False,
     )
 
@@ -77,8 +77,9 @@ def test_skipped_transition_excludes_thereafter(client):
 
 def test_illegal_transition_is_rejected_state_unchanged(client):
     resp = client.post(
-        "/jobs/scoring:job-a/transition",
-        data={"to_state": "interviewing"},  # scored -> interviewing skips stages
+        "/jobs/transition",
+        # scored -> interviewing skips stages
+        data={"job_id": "scoring:job-a", "to_state": "interviewing"},
         follow_redirects=False,
     )
 
@@ -88,8 +89,8 @@ def test_illegal_transition_is_rejected_state_unchanged(client):
 
 def test_bad_to_state_is_rejected(client):
     resp = client.post(
-        "/jobs/scoring:job-a/transition",
-        data={"to_state": "bogus"},
+        "/jobs/transition",
+        data={"job_id": "scoring:job-a", "to_state": "bogus"},
         follow_redirects=False,
     )
 
@@ -99,13 +100,54 @@ def test_bad_to_state_is_rejected(client):
 
 def test_unknown_job_is_404_and_writes_nothing(client):
     resp = client.post(
-        "/jobs/scoring:does-not-exist/transition",
-        data={"to_state": "interested"},
+        "/jobs/transition",
+        data={"job_id": "scoring:does-not-exist", "to_state": "interested"},
         follow_redirects=False,
     )
 
     assert resp.status_code == 404
     assert db.get_job("scoring:does-not-exist") is None
+
+
+def test_transition_works_for_job_id_containing_a_slash(client):
+    """Regression: ids are `title|company|city` free-form text and titles like
+    "Staff / Sr. Staff" put a `/` in the id. The id travels in the form body, so
+    a slash no longer splits the URL path and truncates the route to a 404."""
+    slash_id = "staff / sr. staff, backend engineer|netskope|bengaluru"
+    db.upsert_job(
+        {
+            "id": slash_id,
+            "source": "adzuna",
+            "title": "Staff / Sr. Staff, Backend Engineer",
+            "company": "Netskope",
+            "location": "Bengaluru, India",
+            "work_mode": "hybrid",
+            "score": 0.70,
+            "breakdown": None,
+            "matched_skills": None,
+            "state": "scored",
+        }
+    )
+
+    resp = client.post(
+        "/jobs/transition",
+        data={"job_id": slash_id, "to_state": "interested"},
+        follow_redirects=False,
+    )
+
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/triage"
+    assert db.get_job(slash_id)["state"] == "interested"
+
+
+def test_missing_job_id_is_rejected(client):
+    resp = client.post(
+        "/jobs/transition",
+        data={"to_state": "interested"},  # no job_id
+        follow_redirects=False,
+    )
+
+    assert resp.status_code == 400
 
 
 def test_empty_store_renders_empty_state_not_error(empty_client):
@@ -158,8 +200,8 @@ def test_card_missing_apply_url_still_renders(client):
 
 def _advance(client, job_id: str, to_state: str):
     return client.post(
-        f"/jobs/{job_id}/transition",
-        data={"to_state": to_state, "origin": "tracker"},
+        "/jobs/transition",
+        data={"job_id": job_id, "to_state": to_state, "origin": "tracker"},
         follow_redirects=False,
     )
 
@@ -202,6 +244,30 @@ def test_tracker_step_back_correction_is_accepted(client):
 
     assert resp.status_code == 303
     assert db.get_job("scoring:job-a")["state"] == "interested"
+
+
+@pytest.mark.parametrize("stage", ["interested", "applied", "interviewing"])
+def test_tracker_stage_can_skip_from_any_stage(client, stage):
+    # Walk the job up to `stage`, then skip it straight out of the tracker.
+    ladder = ["interested", "applied", "interviewing"]
+    for target in ladder[: ladder.index(stage) + 1]:
+        db.set_state("scoring:job-a", target)
+    assert db.get_job("scoring:job-a")["state"] == stage
+
+    resp = _advance(client, "scoring:job-a", "skipped")
+
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/tracker"
+    assert db.get_job("scoring:job-a")["state"] == "skipped"
+
+
+def test_tracker_renders_skip_button_on_cards(client):
+    db.set_state("scoring:job-a", "interested")
+
+    body = client.get("/tracker").text
+
+    assert 'value="skipped"' in body  # the Skip form posts to /jobs/transition
+    assert ">Skip<" in body
 
 
 def test_tracker_stage_skip_is_rejected_state_unchanged(client):

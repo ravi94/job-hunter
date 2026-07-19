@@ -106,9 +106,14 @@ def create_app() -> FastAPI:
             },
         )
 
-    @app.post("/jobs/{job_id}/transition")
-    async def _transition(job_id: str, request: Request):
+    @app.post("/jobs/transition")
+    async def _transition(request: Request):
         """Apply a triage/tracker transition, then redirect back (PRG, C-H3).
+
+        The target job id travels in the form body (a hidden field), not the URL
+        path, because ids are free-form text (``title|company|city``) that may
+        contain any character — including ``/``, which a path parameter can't
+        carry. Keeping it in the body sidesteps all path-encoding hazards.
 
         Observability (T017 / FR-018): one trace per attempt carrying job id +
         from→to + outcome + duration under the request's correlation id —
@@ -116,9 +121,15 @@ def create_app() -> FastAPI:
         """
         corr = getattr(request.state, "correlation_id", "-")
         form = await _form(request)
+        job_id = form.get("job_id", "")
         to_state = form.get("to_state", "")
         origin = form.get("origin", "triage")
         redirect_to = "/tracker" if origin == "tracker" else "/triage"
+
+        # A missing job id is a malformed request → 400, no read.
+        if not job_id:
+            log.warning("transition missing-job_id to=%r corr=%s", to_state, corr)
+            return HTMLResponse("Missing job id.", status_code=400)
 
         # A `to_state` outside the board vocabulary is malformed → 400, no read.
         if to_state not in _KNOWN_TARGETS:
