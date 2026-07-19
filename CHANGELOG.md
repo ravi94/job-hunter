@@ -5,6 +5,55 @@ story. Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### M5 — triage & tracker board (complete; see [specs/005-triage-tracker-board/](specs/005-triage-tracker-board/))
+
+- Added `jobhunter board [--host HOST] [--port PORT]` — a local, mobile-first
+  FastAPI web board served over the existing store. **No schema change**: the
+  board reuses the existing `state` column and its only store write is a single
+  validated transition. It is manual and user-launched — no discovery, scoring,
+  LLM, or network call, and no scheduler. Binds `127.0.0.1` by default (no data
+  leaves the machine); a LAN address (`--host 0.0.0.0`) is an explicit opt-in
+  for phone access. Fails fast with a non-zero exit if the store doesn't exist.
+- **New `state` values** — extended the lifecycle vocabulary with the board-owned
+  decision states `interested`, `skipped`, `applied`, `interviewing` (alongside
+  the pipeline-owned `new`/`filtered_out`/`scored`). Encoded the legal lifecycle
+  as a single allowed-transition graph (`web/transitions.py`) that is the sole
+  source of truth for both the store write and the web layer — no legal edge
+  targets `scored`/`new`, so a triaged job can never re-enter the inbox (FR-003).
+- **`set_state`** — one new store primitive: validates `(current, to_state)`
+  against the transition graph before any write, applies `state` + `updated_at`
+  atomically on a legal edge (leaving score/breakdown/matched_skills/reason and
+  every other column untouched), rejects an illegal edge with no write
+  (`IllegalTransition`, distinct from a missing job's `False`).
+- **US1 (MVP, triage)** — `/triage` renders the scored inbox highest-first; each
+  card offers **Interested**/**Skip** as post/redirect/get transitions, and a
+  decision moves the job out of the inbox for good. Every transition emits one
+  metadata-only trace (`job_id` + `from→to` + outcome + duration) under a
+  per-request correlation id; unhandled handler errors route to
+  `obs.notify_error` and return a generic 500 (no payload leaked).
+- **US2 (explainability)** — every card carries the full explanation via a shared
+  `_card.html` partial: score + parsed component breakdown + matched skills are
+  always shown (never a bare number), the re-rank reason and apply link render
+  only when present, and proxy-derived components are labelled **inferred** vs.
+  measured (FR-009).
+- **US3 (tracker)** — `/tracker` groups the roles you marked Interested by stage
+  (**Interested → Applied → Interviewing**) with per-stage counts, sub-grouped by
+  work mode / location, reusing the same card partial. Each card advances to its
+  next stage with bounded step-back corrections; `skipped`/`scored` appear in
+  neither view.
+- Added the FastAPI serving trio (`fastapi`, `uvicorn`, `jinja2`) as
+  dependencies; form bodies are parsed with the stdlib (`parse_qs`), so no
+  `python-multipart` dependency is pulled in.
+
+### M4 — pipeline orchestrator (complete; see [specs/004-run-orchestrator/](specs/004-run-orchestrator/))
+
+- Added `jobhunter run [--source NAME]... [--dry-run] [--rerank]` — composes
+  `discover` then `score` into the whole pipeline under one shared run id,
+  ending with one combined summary. Adds no new schema and no scheduler (manual
+  trigger only). A single dead discovery source is isolated (the healthy
+  sources' jobs still flow through to scoring and the run still exits `0`);
+  `--dry-run` rehearses the full pipeline, writing nothing and sending no alert.
+
 ### M3 — job scoring, filtering & alerting (complete; see [specs/003-job-scoring-filtering/](specs/003-job-scoring-filtering/))
 
 - **Schema v2** — Bumped the `jobs` store to schema version 2, adding the

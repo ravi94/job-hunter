@@ -262,6 +262,40 @@ def _run_handler(args: argparse.Namespace) -> int:
     return 0
 
 
+def _board_handler(args: argparse.Namespace) -> int:
+    """Serve the local triage/tracker board over the existing store (M5, US1-3).
+
+    Manual and user-launched (C-CLI1/C-CLI3): it reads the store and serves
+    validated `state` writes only — no discovery, scoring, LLM, or scheduler.
+    Fails fast if the store was never created (C-CLI2); binds localhost by
+    default, and blocks in uvicorn until interrupted.
+    """
+    import uvicorn
+
+    from jobhunter import config, obs
+    from jobhunter.web.app import create_app
+
+    store_path = config.db_path()
+    if not store_path.exists():
+        raise CommandError(
+            f"{store_path} not found — run 'jobhunter db init' (or 'jobhunter run') first"
+        )
+
+    log = obs.get_logger("cli")
+    url = f"http://{args.host}:{args.port}"
+    print(f"Serving the jobhunter board at {url}  (Ctrl-C to stop)")
+    if args.host not in ("127.0.0.1", "localhost"):
+        print(
+            f"  note: bound to {args.host} — reachable from other devices on your "
+            f"network; the board sends no data anywhere, but anyone who can reach "
+            f"this address can see your shortlist."
+        )
+    log.info("board serve start host=%s port=%s", args.host, args.port)
+    uvicorn.run(create_app(), host=args.host, port=args.port, log_level="warning")
+    log.info("board serve stop host=%s port=%s", args.host, args.port)
+    return 0
+
+
 def _db_init_handler(_args: argparse.Namespace) -> int:
     """Create the durable SQLite job store if absent, idempotently (US3)."""
     from jobhunter import obs
@@ -370,6 +404,28 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p_run.set_defaults(func=_run_handler)
+
+    # board [--host HOST] [--port PORT]  (M5 US1-3 -> T011)
+    p_board = subparsers.add_parser(
+        "board",
+        help="Serve the local triage/tracker board over the existing store.",
+    )
+    p_board.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help=(
+            "Interface to bind. Localhost by default (no data leaves the "
+            "machine). Pass a LAN address (e.g. 0.0.0.0) to reach the board "
+            "from a phone on the same network — an explicit privacy trade-off."
+        ),
+    )
+    p_board.add_argument(
+        "--port",
+        type=int,
+        default=8000,
+        help="TCP port to serve on (default: 8000).",
+    )
+    p_board.set_defaults(func=_board_handler)
 
     # db init  (US3 -> T025)
     p_db = subparsers.add_parser("db", help="Manage the SQLite job store (jobs.db).")

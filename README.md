@@ -7,7 +7,9 @@ durable SQLite store, resiliently — a source outage never fails the run
 (**M2**, complete) — and filters, composite-scores, alerts on, and optionally
 LLM-re-ranks those postings against your profile and preferences (**M3**,
 complete). One `jobhunter run` composes discovery and scoring into the whole
-pipeline end to end, under one run id (**M4**, complete).
+pipeline end to end, under one run id (**M4**, complete). Finally, `jobhunter
+board` serves a local, mobile-first web board to triage the scored inbox and
+track roles through to interviewing (**M5**, complete).
 
 All state lives under a local app data directory — `~/.job-hunter/` by default,
 or wherever `JOBHUNTER_HOME` points.
@@ -81,6 +83,7 @@ You can also run it as a module without the console script:
 | `jobhunter discover [--source NAME]... [--dry-run]` | Query job sources, normalize, dedup, and persist new postings into `jobs.db`. | ✅ Implemented (M2) |
 | `jobhunter score [--dry-run] [--rerank]` | Hard-filter and composite-score every `state=new` job; persist `score`/`breakdown`/`matched_skills` or `filtered_out`+`reason`; alert once on high scorers; optionally re-rank the top survivors with a qualitative LLM pass. | ✅ Implemented (M3, all user stories) |
 | `jobhunter run [--source NAME]... [--dry-run] [--rerank]` | Run the whole pipeline in one command: `discover` then `score`, under one run id, ending with one combined summary. Composes the two stages — no new schema, no scheduler (manual trigger only). | ✅ Implemented (M4, all user stories) |
+| `jobhunter board [--host HOST] [--port PORT]` | Serve the local triage/tracker board: triage the scored inbox (Interested/Skip) and track roles through Interested → Applied → Interviewing, each card showing the full score explanation. Reads the existing store and writes only the `state` column — no schema change, no scheduler, no LLM/network call. | ✅ Implemented (M5, all user stories) |
 
 #### Building your profile
 
@@ -275,6 +278,39 @@ export JOBHUNTER_HOME="$(pwd)/data"
 - Idempotent across re-runs, exactly like the underlying stages: a role is
   never rescored past `new` and never alerted twice.
 
+#### Triaging & tracking (the board)
+
+`jobhunter board` serves a small, mobile-first web board over the jobs already
+in your store — no discovery, scoring, LLM, or network call, and no scheduler.
+It reads the store and writes only the `state` column via a single validated
+transition (no schema change). Run `discover`/`score` (or `run`) first so there
+are scored jobs to triage:
+
+```bash
+export JOBHUNTER_HOME="$(pwd)/data"
+.venv/bin/jobhunter board
+# -> Serving the jobhunter board at http://127.0.0.1:8000  (Ctrl-C to stop)
+```
+
+- **Triage** (`/triage`) lists the scored inbox highest-first; each card shows
+  the full explanation (score, component breakdown, matched skills, optional
+  re-rank reason, apply link) and offers **Interested** or **Skip**. A decision
+  moves the job out of the inbox for good — it never re-appears, and a later
+  re-scoring run won't drag it back.
+- **Tracker** (`/tracker`) groups everything you marked Interested by stage
+  (**Interested → Applied → Interviewing**) and, within a stage, by work mode /
+  location. Each card advances to the next stage, with bounded step-back
+  corrections; skipped jobs appear nowhere.
+- `--host` (default `127.0.0.1`) — the board binds to **localhost by default, so
+  no data leaves your machine**. To open it from your phone on the same network,
+  pass a LAN address (`--host 0.0.0.0`); this is an explicit privacy trade-off —
+  the board still sends data nowhere, but anyone who can reach that address on
+  your network can see your shortlist.
+- `--port` (default `8000`) — the TCP port to serve on.
+- The command fails fast with a non-zero exit if the store doesn't exist yet
+  (run `jobhunter db init` or `jobhunter run` first); it never creates or
+  migrates the store implicitly.
+
 ### App data location
 
 All state resolves under the app data directory. The default is `~/.job-hunter/`,
@@ -366,6 +402,15 @@ The store is on schema v2 (`alerted_at`), the local Ollama embeddings client
 is in, and `jobhunter score [--dry-run] [--rerank]` filters, composite-scores,
 alerts, and optionally re-ranks every `state=new` job end-to-end (see
 [Scoring jobs](#scoring-jobs) above).
+
+**M4 (orchestrator) complete.** `jobhunter run` composes discovery and scoring
+into the whole pipeline under one run id (see
+[Running the whole pipeline](#running-the-whole-pipeline) above).
+
+**M5 (triage & tracker board) complete — US1, US2 & US3.** `jobhunter board`
+serves a local, mobile-first web board to triage the scored inbox and track
+roles through to interviewing — no schema change, no scheduler, no LLM/network
+call (see [Triaging & tracking](#triaging--tracking-the-board) above).
 
 See [CHANGELOG.md](CHANGELOG.md) for the full per-user-story history, and
 [specs/](specs/) for the specs, plans, and task lists behind each milestone.
