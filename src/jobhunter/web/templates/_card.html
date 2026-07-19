@@ -1,0 +1,53 @@
+{#
+  T021 [US2] — the shared job card partial (specs/005, C-H §4.1).
+
+  Renders the full explanation for one job so the UI never shows a bare score:
+  score + component breakdown + matched skills are ALWAYS shown; the re-rank
+  reason and apply link are conditional; proxy-derived components are labelled
+  `inferred`, not measured (FR-009). Optional fields degrade cleanly — a missing
+  reason or apply URL simply omits that element.
+
+  Callers pass `card` (a views.BoardCard) and `actions` (an HTML block of the
+  POST forms appropriate to the originating view). Reused by triage.html (US1)
+  and tracker.html (US3) so both render identically.
+#}
+<article class="card">
+  <div class="card-head">
+    <strong class="card-title">{{ card.title or "Untitled role" }}</strong>
+    <span class="card-score" title="overall score">{{ "%.2f"|format(card.score or 0) }}</span>
+  </div>
+  <div class="card-sub">
+    {{ card.company or "Unknown company" }}
+    {%- if card.work_mode %} · {{ card.work_mode }}{% endif -%}
+    {%- if card.location %} · {{ card.location }}{% endif -%}
+  </div>
+
+  {% if card.components %}
+    <ul class="card-breakdown">
+      {% for comp in card.components %}
+        <li>
+          <span class="comp-name">{{ comp.name }}</span>
+          <span class="comp-value">{{ "%.2f"|format(comp.value or 0) }}</span>
+          {% if comp.inferred %}<span class="tag-inferred">inferred</span>{% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
+
+  {% if card.matched_skills %}
+    <div class="card-skills">
+      {% for skill in card.matched_skills %}<span class="skill">{{ skill }}</span>{% endfor %}
+    </div>
+  {% endif %}
+
+  {% if card.rerank_reason %}
+    <p class="card-reason">{{ card.rerank_reason }}</p>
+  {% endif %}
+
+  <div class="card-actions">
+    {{ actions }}
+    {% if card.apply_url %}
+      <a class="apply-link" href="{{ card.apply_url }}" target="_blank" rel="noopener noreferrer">Apply ↗</a>
+    {% endif %}
+  </div>
+</article>

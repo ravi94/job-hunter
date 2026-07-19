@@ -16,9 +16,17 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from jobhunter import config
+from jobhunter.web import transitions
 
 # Bump when the `jobs` schema changes; drives PRAGMA user_version + migrations.
 SCHEMA_VERSION = 2
+
+
+class IllegalTransition(Exception):
+    """Raised by :func:`set_state` when an existing job's requested board
+    transition is not permitted by the state-machine graph (C-SS3). Distinct
+    from a missing job, which is a ``False`` return (C-SS4), so a caller can map
+    the two to different responses (illegal → client error, missing → 404)."""
 
 # Full Job Record shape (data-model.md). Order is the canonical column order.
 COLUMNS: tuple[str, ...] = (
@@ -208,6 +216,44 @@ def touch_last_seen(job_id: str, path: Path | None = None) -> bool:
     with _connect(target) as conn:
         cursor = conn.execute(
             "UPDATE jobs SET last_seen = ? WHERE id = ?", (_now(), job_id)
+        )
+        conn.commit()
+    return cursor.rowcount > 0
+
+
+def set_state(job_id: str, to_state: str, path: Path | None = None) -> bool:
+    """Apply a board lifecycle transition to ``job_id`` (specs/005, C-SS1–C-SS5).
+
+    Reads the job's current ``state`` and consults :mod:`jobhunter.web.transitions`
+    (the single legality rule set) before any write:
+
+    * legal edge → update ``state`` + refresh ``updated_at`` in one atomic
+      statement, leaving ``first_seen``/``last_seen``/``alerted_at``/``score``/
+      ``breakdown``/``matched_skills``/``reason`` and all content untouched;
+      returns ``True`` (C-SS2).
+    * illegal edge (for an existing job) → no write; raises
+      :class:`IllegalTransition` (C-SS3).
+    * missing ``job_id`` → no write; returns ``False`` (C-SS4).
+
+    Load and conditional write share one connection so a concurrent re-score
+    cannot corrupt the row (C-SS5): the ``UPDATE`` is guarded by ``state = ?``,
+    so if the state moved after the read the write simply no-ops.
+    """
+    target = path or config.db_path()
+    with _connect(target) as conn:
+        row = conn.execute(
+            "SELECT state FROM jobs WHERE id = ?", (job_id,)
+        ).fetchone()
+        if row is None:
+            return False
+        current = row["state"]
+        if not transitions.is_legal(current, to_state):
+            raise IllegalTransition(
+                f"{job_id}: {current!r} -> {to_state!r} is not an allowed transition"
+            )
+        cursor = conn.execute(
+            "UPDATE jobs SET state = ?, updated_at = ? WHERE id = ? AND state = ?",
+            (to_state, _now(), job_id, current),
         )
         conn.commit()
     return cursor.rowcount > 0

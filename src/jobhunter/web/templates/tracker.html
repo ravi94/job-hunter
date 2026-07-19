@@ -1,0 +1,48 @@
+{#
+  T025 [US3] — the tracker view (specs/005, C-H2).
+
+  The three stages in fixed order Interested → Applied → Interviewing, each with
+  a count and sub-grouped by work mode / location (FR-011). Every card reuses the
+  shared `_card.html` partial (US2) so it renders identically to triage, and
+  offers its next-stage action plus any allowed step-back correction (both
+  derived from the transition graph via `tracker_actions`). Empty stages and an
+  empty tracker each render an explicit empty state (FR-012).
+#}
+{% extends "base.html" %}
+{% set active = "tracker" %}
+{% block title %}Tracker · jobhunter{% endblock %}
+{% block content %}
+  <h1>Tracker</h1>
+
+  {% if total == 0 %}
+    <div class="empty">Nothing tracked yet — mark roles Interested from Triage to see them here.</div>
+  {% endif %}
+
+  {% for stage in stages %}
+    <section class="stage">
+      <h2 class="stage-head">
+        {{ stage.label }} <span class="stage-count">{{ stage.count }}</span>
+      </h2>
+
+      {% if not stage.groups %}
+        <div class="empty empty-stage">Nothing {{ stage.label|lower }} yet.</div>
+      {% else %}
+        {% for group in stage.groups %}
+          <h3 class="group-label">{{ group.label }}</h3>
+          {% for card in group.cards %}
+            {% set actions %}
+              {% for action in tracker_actions(card.state) %}
+                <form class="inline" method="post" action="/jobs/{{ card.id }}/transition">
+                  <input type="hidden" name="to_state" value="{{ action.to_state }}">
+                  <input type="hidden" name="origin" value="tracker">
+                  <button {% if action.primary %}class="primary"{% endif %} type="submit">{{ action.label }}</button>
+                </form>
+              {% endfor %}
+            {% endset %}
+            {% include "_card.html" %}
+          {% endfor %}
+        {% endfor %}
+      {% endif %}
+    </section>
+  {% endfor %}
+{% endblock %}

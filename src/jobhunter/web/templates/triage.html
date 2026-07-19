@@ -1,0 +1,35 @@
+{#
+  T015 [US1] — the triage inbox view (specs/005, C-H1).
+
+  One card per scored job, highest first, each offering Interested / Skip as
+  POST forms to the shared transition route (PRG). An empty inbox renders an
+  explicit "nothing to triage" state, never an error (FR-012). US2 (T021)
+  replaces the inline card body with the shared `_card.html` partial that shows
+  the full explanation.
+#}
+{% extends "base.html" %}
+{% set active = "triage" %}
+{% block title %}Triage · jobhunter{% endblock %}
+{% block content %}
+  <h1>Triage <span style="color:var(--muted);font-weight:400">({{ cards|length }})</span></h1>
+
+  {% if not cards %}
+    <div class="empty">Nothing to triage right now — the inbox is empty.</div>
+  {% else %}
+    {% for card in cards %}
+      {% set actions %}
+        <form class="inline" method="post" action="/jobs/{{ card.id }}/transition">
+          <input type="hidden" name="to_state" value="interested">
+          <input type="hidden" name="origin" value="triage">
+          <button class="primary" type="submit">Interested</button>
+        </form>
+        <form class="inline" method="post" action="/jobs/{{ card.id }}/transition">
+          <input type="hidden" name="to_state" value="skipped">
+          <input type="hidden" name="origin" value="triage">
+          <button type="submit">Skip</button>
+        </form>
+      {% endset %}
+      {% include "_card.html" %}
+    {% endfor %}
+  {% endif %}
+{% endblock %}

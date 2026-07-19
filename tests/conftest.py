@@ -5,6 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from fixtures.board_store import seed_board_store
+
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 CONTRACTS_DIR = Path(__file__).parent.parent / "specs" / "001-resume-profile-prefs" / "contracts"
 
@@ -40,3 +42,17 @@ def claude_response() -> dict:
 def profile_payload(claude_response) -> dict:
     """The inner structured-profile object the provider parses out of `result`."""
     return json.loads(claude_response["result"])
+
+
+@pytest.fixture
+def board_home(monkeypatch, tmp_path) -> Path:
+    """A temp JOBHUNTER_HOME seeded with the M5 board fixture (T003).
+
+    Points the store at an isolated `tmp_path` and seeds it with the shared
+    board data (scored inbox + one filtered_out + one new), so board tests can
+    build the inbox/tracker/cards over realistic rows without the pipeline.
+    Yields the home dir; `store.db` resolves `jobs.db` under it.
+    """
+    monkeypatch.setenv("JOBHUNTER_HOME", str(tmp_path))
+    seed_board_store(tmp_path)
+    return tmp_path
